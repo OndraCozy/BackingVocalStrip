@@ -1,0 +1,54 @@
+name: Build VoxStack
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Universal: Apple Silicon + Intel)
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp -R "build/VoxStack_artefacts/Release/VST3/VoxStack.vst3" dist/
+          cp -R "build/VoxStack_artefacts/Release/AU/VoxStack.component" dist/
+          codesign --force --deep --sign - dist/VoxStack.vst3
+          codesign --force --deep --sign - dist/VoxStack.component
+          cd dist && ditto -c -k --sequesterRsrc --keepParent VoxStack.vst3 VoxStack-VST3-mac.zip \
+                  && ditto -c -k --sequesterRsrc --keepParent VoxStack.component VoxStack-AU-mac.zip
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxStack-macOS
+          path: |
+            dist/VoxStack-VST3-mac.zip
+            dist/VoxStack-AU-mac.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DVOXSTACK_FORMATS=VST3
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxStack-Windows-VST3
+          path: build/VoxStack_artefacts/Release/VST3/VoxStack.vst3
